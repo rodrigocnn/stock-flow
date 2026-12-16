@@ -2,11 +2,14 @@ import { sign } from "jsonwebtoken";
 import bcrypt from "bcrypt";
 
 import type { LoginRequest } from "../dtos/login.request";
-import type { IUserRepository } from "../../users/repositories/i-user.repository";
-import { LoginResponse } from "../dtos/login.response";
+import type {
+  IUserRepository,
+  UserWithPasswordRepositoryRecord,
+} from "../../users/repositories/i-user.repository";
+import type { LoginResponse } from "../dtos/login.response";
 import {
-  IAuthRepository,
-  SaveRefreshTokenData,
+  type IAuthRepository,
+  type SaveRefreshTokenData,
 } from "../repositories/i-auth.repository";
 
 export class LoginService {
@@ -16,20 +19,7 @@ export class LoginService {
   ) {}
 
   async execute(data: LoginRequest): Promise<LoginResponse> {
-    const userExist = await this.userRepository.findByEmail(data.email);
-
-    if (!userExist) {
-      throw new Error("Invalid credentials");
-    }
-
-    const passwordMatch = await bcrypt.compare(
-      data.password,
-      userExist.password,
-    );
-
-    if (!passwordMatch) {
-      throw new Error("Invalid credentials");
-    }
+    const user = await this.authenticateUser(data);
 
     const secret = process.env.JWT_SECRET;
 
@@ -37,21 +27,41 @@ export class LoginService {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    const accessToken = sign({ role: userExist.type }, secret, {
-      subject: userExist.id,
-      expiresIn: "15m",
-    });
+    const tokens = this.createTokens(user, secret);
 
-    const refreshToken = sign({ role: userExist.type }, secret, {
-      subject: userExist.id,
-      expiresIn: "7d",
-    });
+    await this.saveRefreshToken(tokens.refreshToken, user.id);
 
-    await this.saveRefreshToken(refreshToken, userExist.id);
+    return tokens;
+  }
+
+  private async authenticateUser(
+    data: LoginRequest,
+  ): Promise<UserWithPasswordRepositoryRecord> {
+    const user = await this.userRepository.findByEmail(data.email);
+
+    if (!user) {
+      throw new Error("Invalid credentials");
+    }
+
+    const passwordMatches = await bcrypt.compare(data.password, user.password);
+
+    if (!passwordMatches) {
+      throw new Error("Invalid credentials");
+    }
+
+    return user;
+  }
+
+  private createTokens(
+    user: UserWithPasswordRepositoryRecord,
+    secret: string,
+  ): LoginResponse {
+    const claims = { role: user.type };
+    const subject = user.id;
 
     return {
-      accessToken,
-      refreshToken,
+      accessToken: sign(claims, secret, { subject, expiresIn: "15m" }),
+      refreshToken: sign(claims, secret, { subject, expiresIn: "7d" }),
     };
   }
 
@@ -61,7 +71,7 @@ export class LoginService {
   ): Promise<void> {
     const saveRefreshTokenData: SaveRefreshTokenData = {
       tokenHash: refreshToken,
-      userId: userId,
+      userId,
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days from now
     };
 
