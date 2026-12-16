@@ -26,6 +26,24 @@ export class PrismaAuthRepository implements IAuthRepository {
     });
   }
 
+  async revokeRefreshToken(
+    tokenHash: string,
+    userId: string,
+  ): Promise<boolean> {
+    const now = new Date();
+    const result = await this.prisma.refreshToken.updateMany({
+      where: {
+        tokenHash,
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+      },
+      data: { revokedAt: now },
+    });
+
+    return result.count > 0;
+  }
+
   async rotateRefreshToken(
     currentTokenHash: string,
     nextToken: SaveRefreshTokenData,

@@ -18,6 +18,7 @@ export interface IAuthRepository {
   findRefreshToken(
     tokenHash: string,
   ): Promise<RefreshTokenRepositoryRecord | null>;
+  revokeRefreshToken(tokenHash: string, userId: string): Promise<boolean>;
   rotateRefreshToken(
     currentTokenHash: string,
     nextToken: SaveRefreshTokenData,
