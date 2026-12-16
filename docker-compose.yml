@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: educa-flow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: educa-flow-node
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "zxc123"
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
